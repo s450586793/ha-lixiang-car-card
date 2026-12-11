@@ -11,7 +11,7 @@
   "devDependencies": {
     "@types/node": "^22.0.0",
     "@types/three": "^0.170.0",
-    "esbuild": "^0.24.0",
+    "esbuild": "^0.28.1",
     "three": "0.170.0",
     "typescript": "^5.7.0"
   }
