@@ -1,0 +1,252 @@
+// 3D 理想车辆场景：加载按部件拆分的 GLB，按车辆状态驱动车门、尾门、车窗动画。
+import {
+  ACESFilmicToneMapping, CanvasTexture, DirectionalLight, HemisphereLight, MathUtils, Mesh, MeshBasicMaterial,
+  MeshPhysicalMaterial, MeshStandardMaterial, Object3D, PerspectiveCamera, PlaneGeometry, PMREMGenerator, Plane, Quaternion,
+  Scene, SRGBColorSpace, Vector3, WebGLRenderer, type Material,
+} from "three";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import type { CarState, DoorKey } from "./car-state.ts";
+
+const KEYS: DoorKey[] = ["fl", "fr", "rl", "rr"];
+const DURATION = 1.2;
+
+interface Hinge { axis: [number, number, number]; maxAngleDeg: number }
+interface Slide { dir: [number, number, number]; travel: number; clipY: number }
+interface Animated { node: Object3D; kind: "hinge" | "slide"; hinge?: Hinge; slide?: Slide; base: Vector3; value: number; from: number; to: number; t: number; start: number }
+
+function materialFor(name: string, paintColor: number): Material | null {
+  switch (name) {
+    case "paint": return new MeshPhysicalMaterial({ color: paintColor, metalness: 0.35, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.0 });
+    case "glass": return new MeshPhysicalMaterial({ color: 0x07090b, metalness: 0.2, roughness: 0.02, transparent: true, opacity: 0.84, envMapIntensity: 1.4, depthWrite: false });
+    case "trim_black": return new MeshStandardMaterial({ color: 0x08090a, metalness: 0.2, roughness: 0.38 });
+    case "chrome": return new MeshStandardMaterial({ color: 0xd9dbe0, metalness: 1, roughness: 0.12 });
+    case "tire": return new MeshStandardMaterial({ color: 0x111214, metalness: 0, roughness: 0.92 });
+    case "rim": return new MeshStandardMaterial({ color: 0x9a9da3, metalness: 0.9, roughness: 0.28 });
+    case "rim_dark": return new MeshStandardMaterial({ color: 0x1d1f22, metalness: 0.6, roughness: 0.38 });
+    case "brake": return new MeshStandardMaterial({ color: 0x5c5f63, metalness: 0.8, roughness: 0.5 });
+    case "plate": return new MeshStandardMaterial({ color: 0x1e2024, metalness: 0.25, roughness: 0.35 });
+    case "light_red": return new MeshStandardMaterial({ color: 0x8a0d10, metalness: 0.1, roughness: 0.25, emissive: 0x2a0000 });
+    case "interior": return new MeshStandardMaterial({ color: 0x2a1a14, metalness: 0, roughness: 0.75 });
+    case "interior_seat": return new MeshStandardMaterial({ color: 0x8a7a6c, metalness: 0, roughness: 0.65 });
+    case "trim_grey": return new MeshStandardMaterial({ color: 0x55585d, metalness: 0.4, roughness: 0.4 });
+    default: return null;
+  }
+}
+
+/** 椭圆柔和地面阴影（贴图），比实时阴影便宜且在浅色背景上更接近 App 渲染图。 */
+function contactShadow(): Mesh {
+  const c = document.createElement("canvas");
+  c.width = 256; c.height = 128;
+  const g = c.getContext("2d")!;
+  const grad = g.createRadialGradient(128, 128, 6, 128, 128, 126);
+  grad.addColorStop(0, "rgba(0,0,0,0.5)");
+  grad.addColorStop(0.5, "rgba(0,0,0,0.2)");
+  grad.addColorStop(1, "rgba(0,0,0,0)");
+  g.setTransform(1, 0, 0, 0.5, 0, 0); // 椭圆：纵向压缩一半
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 256, 256);
+  const tex = new CanvasTexture(c);
+  const mesh = new Mesh(new PlaneGeometry(6.4, 2.9), new MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }));
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.position.y = 0.002;
+  mesh.renderOrder = -1;
+  return mesh;
+}
+
+const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+
+export class CarScene {
+  readonly ready: Promise<void>;
+  private renderer: WebGLRenderer;
+  private scene = new Scene();
+  private camera = new PerspectiveCamera(28, 1, 0.1, 60);
+  private controls: OrbitControls;
+  private animated = new Map<string, Animated>();
+  private frame = 0;
+  private disposed = false;
+  private dirty = true;
+  private paused = false;
+  private defaultDistance = 0;
+  private onLost = (e: Event) => { e.preventDefault(); this.paused = true; cancelAnimationFrame(this.frame); };
+  private onRestored = () => { this.buildEnvironment(); this.dirty = true; this.paused = false; this.loop(); };
+
+  private paintColor: number;
+
+  constructor(private canvas: HTMLCanvasElement, glbUrl: string, paintColor = "#050506") {
+    const parsed = Number.parseInt(paintColor.replace("#", ""), 16);
+    this.paintColor = Number.isFinite(parsed) ? parsed : 0x050506;
+    this.renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "high-performance" });
+    this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    this.renderer.outputColorSpace = SRGBColorSpace;
+    this.renderer.toneMapping = ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.05;
+    this.renderer.localClippingEnabled = true;
+    this.buildEnvironment();
+    // 平板上 WebGL 上下文可能被回收：恢复后重建环境贴图并重绘
+    canvas.addEventListener("webglcontextlost", this.onLost);
+    canvas.addEventListener("webglcontextrestored", this.onRestored);
+    this.scene.add(new HemisphereLight(0xffffff, 0xd8dbe0, 0.6));
+    const key = new DirectionalLight(0xffffff, 1.6);
+    key.position.set(-3, 6, 4);
+    this.scene.add(key);
+    this.scene.add(contactShadow());
+    // 默认视角：左前 3/4（车头朝 -X，左侧 = +Z），与 App 车图一致
+    this.camera.position.set(-5.6, 2.1, 6.2);
+    this.controls = new OrbitControls(this.camera, canvas);
+    this.controls.target.set(0.05, 0.78, 0);
+    this.controls.enablePan = false;
+    this.controls.enableDamping = true;
+    this.controls.dampingFactor = 0.08;
+    this.controls.minDistance = 5.2;
+    this.controls.maxDistance = 12;
+    this.controls.minPolarAngle = MathUtils.degToRad(48);
+    this.controls.maxPolarAngle = MathUtils.degToRad(86);
+    this.controls.addEventListener("change", () => { this.dirty = true; });
+    this.controls.update();
+    this.ready = new Promise((resolve, reject) => {
+      new GLTFLoader().load(glbUrl, (gltf) => {
+        this.install(gltf.scene);
+        resolve();
+      }, undefined, (e) => reject(e instanceof Error ? e : new Error(String(e))));
+    });
+    this.loop();
+  }
+
+  private buildEnvironment(): void {
+    const pmrem = new PMREMGenerator(this.renderer);
+    this.scene.environment?.dispose();
+    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    pmrem.dispose();
+  }
+
+  private install(root: Object3D): void {
+    const shared = new Map<string, Material>();
+    const windowClip = [new Plane(new Vector3(0, 1, 0), 0)];
+    root.traverse((o) => {
+      const mesh = o as Mesh;
+      if (mesh.isMesh) {
+        const name = (mesh.material as Material).name;
+        const inWindow = !!mesh.parent && (mesh.parent.name.startsWith("window_") || mesh.name.startsWith("window_"));
+        if (inWindow && name === "glass") {
+          const m = materialFor("glass", this.paintColor) as MeshPhysicalMaterial;
+          m.clippingPlanes = windowClip;
+          mesh.material = m;
+        } else {
+          if (!shared.has(name)) shared.set(name, materialFor(name, this.paintColor) ?? (mesh.material as Material));
+          mesh.material = shared.get(name)!;
+        }
+        if (name === "glass") mesh.renderOrder = 2;
+      }
+      const hinge = o.userData.hinge as Hinge | undefined;
+      const slide = o.userData.slide as Slide | undefined;
+      if (hinge) this.animated.set(o.name, { node: o, kind: "hinge", hinge, base: o.position.clone(), value: 0, from: 0, to: 0, t: 1, start: 0 });
+      if (slide) {
+        this.animated.set(o.name, { node: o, kind: "slide", slide, base: o.position.clone(), value: 0, from: 0, to: 0, t: 1, start: 0 });
+        windowClip[0].constant = -slide.clipY; // y >= clipY 保留；所有车窗腰线同高
+      }
+    });
+    this.scene.add(root);
+    this.dirty = true;
+  }
+
+  /** animate=false 时直接定格（首次加载），否则 1.2 s 补间。 */
+  setState(car: CarState, animate: boolean): void {
+    const targets: Record<string, number> = { tailgate: car.tailgate ? 1 : 0 };
+    for (const k of KEYS) {
+      targets[`door_${k}`] = car.doors[k] ? 1 : 0;
+      targets[`window_${k}`] = (car.windows[k] ?? 0) / 100; // 未知时保持关闭姿态
+    }
+    for (const [name, to] of Object.entries(targets)) {
+      const a = this.animated.get(name);
+      if (!a || (Math.abs(a.to - to) < 1e-4 && (animate || a.t >= 1))) continue;
+      if (animate) { a.from = a.value; a.to = to; a.t = 0; a.start = performance.now(); }
+      else { a.from = a.to = a.value = to; a.t = 1; this.apply(a); }
+    }
+    this.dirty = true;
+  }
+
+  private apply(a: Animated): void {
+    if (a.kind === "hinge" && a.hinge) {
+      a.node.quaternion.copy(new Quaternion().setFromAxisAngle(new Vector3(...a.hinge.axis), MathUtils.degToRad(a.hinge.maxAngleDeg * a.value)));
+    } else if (a.slide) {
+      const d = a.slide.dir;
+      a.node.position.set(a.base.x + d[0] * a.slide.travel * a.value, a.base.y + d[1] * a.slide.travel * a.value, a.base.z + d[2] * a.slide.travel * a.value);
+    }
+  }
+
+  /** 测试辅助：各部件当前开度（0–1）。 */
+  pose(): Record<string, number> {
+    return Object.fromEntries([...this.animated].map(([k, a]) => [k, Math.round(a.value * 1000) / 1000]));
+  }
+
+  resize(width: number, height: number): void {
+    if (width <= 0 || height <= 0) return;
+    this.renderer.setSize(width, height, false);
+    this.camera.aspect = width / height;
+    this.camera.fov = 28;
+    this.camera.updateProjectionMatrix();
+    // 按宽高比拉远，保证竖屏时整车可见（横屏 1.5 以上保持默认距离）；保留用户缩放比例
+    const distance = 8.6 * Math.max(1, 1.55 / this.camera.aspect) * (this.camera.aspect < 0.7 ? 0.82 : 1);
+    const offset = this.camera.position.clone().sub(this.controls.target);
+    const ratio = this.defaultDistance > 0 ? offset.length() / this.defaultDistance : 1;
+    this.defaultDistance = distance;
+    this.camera.position.copy(this.controls.target).addScaledVector(offset.normalize(), distance * ratio);
+    this.controls.minDistance = distance * 0.62;
+    this.controls.maxDistance = distance * 1.5;
+    this.controls.update();
+    this.dirty = true;
+  }
+
+  /** 卡片离开页面时暂停渲染循环，回来时恢复（复用 GPU 资源，不重新下载模型）。 */
+  pause(): void { this.paused = true; cancelAnimationFrame(this.frame); }
+  resume(): void {
+    if (this.disposed || !this.paused) return;
+    this.paused = false;
+    // 暂停期间的状态变化直接定格，不补播
+    for (const a of this.animated.values()) if (a.t < 1) { a.t = 1; a.value = a.to; this.apply(a); }
+    this.dirty = true;
+    this.loop();
+  }
+
+  private loop = (): void => {
+    if (this.disposed || this.paused) return;
+    this.frame = requestAnimationFrame(this.loop);
+    const now = performance.now();
+    let moving = false;
+    for (const a of this.animated.values()) {
+      if (a.t >= 1) continue;
+      // 按墙钟时间推进，慢设备掉帧时动画仍在 1.2 s 内完成
+      a.t = Math.min(1, (now - a.start) / 1000 / DURATION);
+      a.value = a.from + (a.to - a.from) * ease(a.t);
+      this.apply(a);
+      moving = true;
+    }
+    const damping = this.controls.update();
+    if (moving || damping || this.dirty) {
+      this.renderer.render(this.scene, this.camera);
+      this.dirty = false;
+    }
+  };
+
+  dispose(): void {
+    this.disposed = true;
+    cancelAnimationFrame(this.frame);
+    this.canvas.removeEventListener("webglcontextlost", this.onLost);
+    this.canvas.removeEventListener("webglcontextrestored", this.onRestored);
+    this.controls.dispose();
+    const materials = new Set<Material>();
+    this.scene.traverse((o) => {
+      const mesh = o as Mesh;
+      if (!mesh.isMesh) return;
+      mesh.geometry.dispose();
+      for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) materials.add(m);
+    });
+    for (const m of materials) { (m as MeshBasicMaterial).map?.dispose(); m.dispose(); }
+    this.scene.environment?.dispose();
+    this.renderer.dispose();
+  }
+}
+
+

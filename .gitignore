@@ -1,0 +1,7 @@
+node_modules/
+model/__pycache__/
+model/.pytest_cache/
+*.npz
+*.max
+*.rar
+.DS_Store

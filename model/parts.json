@@ -1,0 +1,27 @@
+{
+  "comment": "车头 -X，+Y 向上；左侧(主驾,中国左舵) = +Z。materials: 原材质 id -> 渲染角色。parts: 门/尾门的部件包络盒 [xmin,xmax,ymin,ymax,zmin,zmax]，连通块包围盒完全落入即归属该部件；玻璃角色的连通块再归入对应车窗。",
+  "materials": {
+    "0": "interior", "1": "trim_black", "2": "plate", "3": "glass", "4": "glass", "5": "paint",
+    "6": "light_red", "7": "interior_seat", "8": "chrome", "9": "tire", "10": "rim_dark", "11": "rim",
+    "12": "brake", "13": "trim_grey", "14": "trim_black", "15": "chrome", "16": "trim_grey", "17": "trim_black",
+    "18": "paint", "19": "paint"
+  },
+  "parts": {
+    "door_fl": {"box": [-1.10, 0.12, 0.27, 1.73, 0.60, 1.14], "panel": 19, "side": 1},
+    "door_fr": {"box": [-1.10, 0.12, 0.27, 1.73, -1.14, -0.60], "panel": 23, "side": -1},
+    "door_rl": {"box": [0.02, 1.26, 0.27, 1.73, 0.60, 1.02], "panel": 27, "side": 1},
+    "door_rr": {"box": [0.02, 1.26, 0.27, 1.73, -1.02, -0.60], "panel": 30, "side": -1},
+    "tailgate": {"box": [1.96, 2.64, 0.74, 1.84, -0.76, 0.76], "panel": 61, "rearOf": [[1.98, 1.80], [2.42, 0.77], -0.08]}
+  },
+  "hinge": {
+    "door_maxAngleDeg": 62,
+    "tailgate_maxAngleDeg": 76,
+    "tailgate_origin": [2.0, 1.765]
+  },
+  "beltY": {"door_fl": 1.25, "door_fr": 1.25, "door_rl": 1.25, "door_rr": 1.25},
+  "budget": {
+    "paint": 1.0, "glass": 1.0, "trim_black": 0.45, "interior": 0.25, "interior_seat": 0.18, "tire": 0.12,
+    "rim": 0.5, "rim_dark": 0.35, "brake": 0.3, "chrome": 0.8, "plate": 1.0, "light_red": 1.0, "trim_grey": 0.6
+  },
+  "dropSmallerThan": 0.012
+}
