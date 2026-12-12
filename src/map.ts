@@ -66,15 +66,18 @@ export function reverseGeocode(AMap: AMapNS, lon: number, lat: number): Promise<
 export class MiniMap {
   private map: AMapNS | null = null;
   private marker: AMapNS | null = null;
+  private dark = false;
 
   constructor(private AMap: AMapNS, private container: HTMLElement, private carSvg: string) {}
 
-  show(lon: number, lat: number, heading: number): void {
+  show(lon: number, lat: number, heading: number, dark = this.dark): void {
+    this.dark = dark;
     const center = wgs84ToGcj02(lon, lat);
-    const content = `<div style="width:46px;height:22px;transform:rotate(${(heading - 90).toFixed(1)}deg);filter:drop-shadow(0 2px 3px rgba(0,0,0,.35))">${this.carSvg}</div>`;
+    const shadow = dark ? "drop-shadow(0 2px 4px rgba(0,0,0,.65))" : "drop-shadow(0 2px 3px rgba(0,0,0,.35))";
+    const content = `<div style="width:46px;height:22px;transform:rotate(${(heading - 90).toFixed(1)}deg);filter:${shadow}">${this.carSvg}</div>`;
     if (!this.map) {
       this.map = new this.AMap.Map(this.container, {
-        zoom: 16.5, center, mapStyle: "amap://styles/whitesmoke", viewMode: "2D",
+        zoom: 16.5, center, mapStyle: dark ? "amap://styles/dark" : "amap://styles/whitesmoke", viewMode: "2D",
         dragEnable: false, zoomEnable: false, doubleClickZoom: false, keyboardEnable: false, scrollWheel: false, touchZoom: false, jogEnable: false,
       });
       this.marker = new this.AMap.Marker({ position: center, content, anchor: "center", zIndex: 10 });
@@ -83,7 +86,14 @@ export class MiniMap {
       this.map.setCenter(center);
       this.marker.setPosition(center);
       this.marker.setContent(content);
+      this.map.setMapStyle(dark ? "amap://styles/dark" : "amap://styles/whitesmoke");
     }
+  }
+
+  setDark(dark: boolean): void {
+    if (this.dark === dark) return;
+    this.dark = dark;
+    this.map?.setMapStyle(dark ? "amap://styles/dark" : "amap://styles/whitesmoke");
   }
 
   destroy(): void {

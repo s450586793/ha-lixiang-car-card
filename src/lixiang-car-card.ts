@@ -8,6 +8,7 @@ import { adoptAMapStyles, loadAMap, MiniMap, reverseGeocode } from "./map.ts";
 
 interface Hass {
   states: HassStates;
+  themes?: { darkMode?: boolean; theme?: string };
   callService(domain: string, service: string, data: Record<string, unknown>): Promise<unknown>;
   callWS?<T>(msg: Record<string, unknown>): Promise<T>;
 }
@@ -25,11 +26,146 @@ const BUTTONS: { key: ButtonKey; label: string }[] = [
 
 const STYLE = `
 :host { display: block; height: 100%; }
-.shell { position: relative; height: 100%; }
+.shell { position: relative; height: 100%; color: var(--text-primary);
+  --bg-page: radial-gradient(120% 60% at 50% 78%, #f1f2f4 0%, #fafbfc 45%, #ffffff 70%);
+  --text-primary: #111111;
+  --text-secondary: #66686d;
+  --text-muted: #9a9ca1;
+  --text-sub: #9b9da2;
+  --btn-bg: #f4f4f5;
+  --btn-active-bg: #ebebed;
+  --btn-color: #222326;
+  --btn-on-bg: #e6f6ec;
+  --btn-on-color: #1f9d55;
+  --btn-unknown-color: #a3a5aa;
+  --btn-ring: #2fb36d;
+  --mask-bg: rgba(0,0,0,.32);
+  --dialog-bg: #ffffff;
+  --dialog-shadow: 0 12px 40px rgba(0,0,0,.18);
+  --dialog-cancel-bg: #f2f3f5;
+  --dialog-cancel-color: #333333;
+  --dialog-ok-bg: #111111;
+  --dialog-ok-color: #ffffff;
+  --toast-bg: rgba(17,17,17,.82);
+  --toast-color: #ffffff;
+  --card-bg: linear-gradient(160deg, #ffffff 0%, #f8f8f9 100%);
+  --card-ring: #eff0f2;
+  --fan-bg: #ffffff;
+  --fan-color: #8e9095;
+  --fan-shadow: 0 2px 10px rgba(0,0,0,.07);
+  --map-box-bg: #eef0f2;
+  --row-icon-color: #1d1e21;
+  --sheet-mask-bg: rgba(0,0,0,.28);
+  --sheet-bg: #f6f7f9;
+  --sheet-shadow: -8px 0 30px rgba(0,0,0,.12);
+  --sheet-close-bg: #ebecee;
+  --sheet-close-color: #111111;
+  --sheet-item-bg: #ffffff;
+  --sheet-item-val: #6b6d72;
+  --chevron-color: #b9bbc0;
+  --alert-color: #e5484d;
+  --detail-card-bg: #ffffff;
+  --detail-card-shadow: 0 2px 10px rgba(0,0,0,.04);
+  --detail-sub: #8c8e94;
+  --detail-tip: #5d6168;
+  --detail-link-color: #333333;
+  --chart-grid: #f0f1f3;
+  --chart-detail-grid: #eef0f2;
+  --chart-zero: #c9cbcf;
+  --chart-detail-zero: #d0d2d6;
+  --chart-bar: #1a1b1e;
+  --chart-detail-bar: #2b2d31;
+  --chart-label: #a4a6ab;
+  --seat-top: #ffffff;
+  --seat-bot: #dfe1e4;
+  --seat-cush-top: #fbfbfc;
+  --seat-cush-bot: #d9dbdf;
+  --seat-stroke: #e3e5e8;
+  --seat-seam: #eceef0;
+  --seat-cush-stroke: #e1e3e6;
+  --seat-base: #e6e8eb;
+  --chg-green-bg: #e6f6ec;
+  --chg-green-ring: #a7f3d0;
+  --chg-blue-bg: #e0f2fe;
+  --chg-blue-color: #0369a1;
+  --chg-blue-ring: #bae6fd;
+  --chg-amber-bg: #fef3c7;
+  --chg-amber-color: #b45309;
+  --chg-amber-ring: #fcd34d;
+  --charge-bolt-cutout: #ffffff;
+}
+.shell.dark { color-scheme: dark;
+  --bg-page: radial-gradient(120% 60% at 50% 78%, #282b33 0%, #181a1f 45%, #111111 72%);
+  --text-primary: #f0f1f3;
+  --text-secondary: #9a9da6;
+  --text-muted: #7f838d;
+  --text-sub: #8b8f99;
+  --btn-bg: #25272d;
+  --btn-active-bg: #31343c;
+  --btn-color: #e4e6eb;
+  --btn-on-bg: rgba(47, 179, 109, 0.22);
+  --btn-on-color: #34c774;
+  --btn-unknown-color: #6b6f78;
+  --btn-ring: #34c774;
+  --mask-bg: rgba(0,0,0,.58);
+  --dialog-bg: #23252b;
+  --dialog-shadow: 0 14px 44px rgba(0,0,0,.55), inset 0 0 0 1px rgba(255,255,255,.08);
+  --dialog-cancel-bg: #32353d;
+  --dialog-cancel-color: #d6d8de;
+  --dialog-ok-bg: #f0f1f3;
+  --dialog-ok-color: #111111;
+  --toast-bg: rgba(42,44,50,.94);
+  --toast-color: #f0f1f3;
+  --card-bg: linear-gradient(160deg, #22242a 0%, #1a1c20 100%);
+  --card-ring: rgba(255,255,255,.07);
+  --fan-bg: #2c2f37;
+  --fan-color: #a0a4ad;
+  --fan-shadow: 0 2px 10px rgba(0,0,0,.35), inset 0 0 0 1px rgba(255,255,255,.06);
+  --map-box-bg: #252830;
+  --row-icon-color: #d8dae0;
+  --sheet-mask-bg: rgba(0,0,0,.56);
+  --sheet-bg: #16181c;
+  --sheet-shadow: -8px 0 32px rgba(0,0,0,.5);
+  --sheet-close-bg: #292c33;
+  --sheet-close-color: #e4e6eb;
+  --sheet-item-bg: #22242a;
+  --sheet-item-val: #9a9da6;
+  --chevron-color: #5e626c;
+  --alert-color: #ff6369;
+  --detail-card-bg: #22242a;
+  --detail-card-shadow: 0 2px 12px rgba(0,0,0,.3), inset 0 0 0 1px rgba(255,255,255,.06);
+  --detail-sub: #8b8f99;
+  --detail-tip: #a0a4ad;
+  --detail-link-color: #e4e6eb;
+  --chart-grid: rgba(255,255,255,.08);
+  --chart-detail-grid: rgba(255,255,255,.08);
+  --chart-zero: #4f535d;
+  --chart-detail-zero: #4f535d;
+  --chart-bar: #e4e6eb;
+  --chart-detail-bar: #d4d7de;
+  --chart-label: #7a7e88;
+  --seat-top: #383b44;
+  --seat-bot: #24262c;
+  --seat-cush-top: #343740;
+  --seat-cush-bot: #22242a;
+  --seat-stroke: #464a54;
+  --seat-seam: #3e424b;
+  --seat-cush-stroke: #464a54;
+  --seat-base: #2a2c33;
+  --chg-green-bg: rgba(52, 199, 116, 0.2);
+  --chg-green-ring: rgba(52, 199, 116, 0.36);
+  --chg-blue-bg: rgba(56, 189, 248, 0.18);
+  --chg-blue-color: #38bdf8;
+  --chg-blue-ring: rgba(56, 189, 248, 0.34);
+  --chg-amber-bg: rgba(245, 158, 11, 0.18);
+  --chg-amber-color: #fbbf24;
+  --chg-amber-ring: rgba(245, 158, 11, 0.34);
+  --charge-bolt-cutout: #1a1c20;
+}
 * { box-sizing: border-box; }
-.root { position: relative; height: 100%; min-height: 520px; overflow: hidden; color: #111; display: grid; grid-template-columns: 1fr auto;
+.root { position: relative; height: 100%; min-height: 520px; overflow: hidden; color: var(--text-primary); display: grid; grid-template-columns: 1fr auto;
   font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "HarmonyOS Sans SC", "Noto Sans SC", "Microsoft YaHei", sans-serif;
-  background: radial-gradient(120% 60% at 50% 78%, #f1f2f4 0%, #fafbfc 45%, #ffffff 70%); -webkit-tap-highlight-color: transparent; }
+  background: var(--bg-page); -webkit-tap-highlight-color: transparent; transition: background .25s, color .25s; }
 .main { position: relative; min-width: 0; min-height: 0; }
 .stage { position: absolute; inset: 0; }
 .cards { align-self: center; padding: 20px 28px 20px 4px; zoom: var(--c, 1); }
@@ -41,46 +177,53 @@ const STYLE = `
 }
 canvas { width: 100%; height: 100%; display: block; touch-action: none; outline: none; }
 header { position: absolute; left: 20px; top: 22px; z-index: 2; pointer-events: none; transform-origin: 0 0; transform: scale(var(--s, 1)); }
-h1 { margin: 0; font-size: 22px; line-height: 30px; font-weight: 600; letter-spacing: .5px; color: #111; }
+h1 { margin: 0; font-size: 22px; line-height: 30px; font-weight: 600; letter-spacing: .5px; color: var(--text-primary); }
 .ranges { display: flex; align-items: center; gap: 12px; margin-top: 8px; height: 20px; }
-.range { display: inline-flex; align-items: center; gap: 4px; font-size: 14px; font-weight: 600; color: #111; font-variant-numeric: tabular-nums; }
+.range { display: inline-flex; align-items: center; gap: 4px; font-size: 14px; font-weight: 600; color: var(--text-primary); font-variant-numeric: tabular-nums; }
 .range svg { display: block; }
 .range .bat { width: 17px; height: 9px; }
 .range .drop { width: 8px; height: 11px; margin: 0 1px 0 2px; }
-.parked { margin-top: 3px; font-size: 13px; line-height: 18px; color: #9a9ca1; }
+.parked { margin-top: 3px; font-size: 13px; line-height: 18px; color: var(--text-muted); display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.charge-pill { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 600; line-height: 16px; }
+.charge-pill svg { width: 12px; height: 12px; display: block; flex: none; }
+.charge-pill.phase-charging, .charge-pill.phase-plugged_done { background: var(--chg-green-bg); color: var(--btn-on-color); }
+.charge-pill.phase-plugged_wait, .charge-pill.phase-plugged_idle { background: var(--chg-blue-bg); color: var(--chg-blue-color); }
+.charge-pill.phase-cover_open { background: var(--chg-amber-bg); color: var(--chg-amber-color); }
+.charge-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--btn-on-color); animation: pulseDot 1.6s ease-in-out infinite; }
+@keyframes pulseDot { 0%, 100% { opacity: 0.4; transform: scale(0.88); } 50% { opacity: 1; transform: scale(1.08); } }
 nav { position: absolute; left: 50%; bottom: 28px; z-index: 2; display: flex; width: 362px; justify-content: space-between;
   transform-origin: 50% 100%; transform: translateX(-50%) scale(var(--s, 1)); }
 nav button { all: unset; cursor: pointer; display: flex; flex-direction: column; align-items: center; width: 64px; }
 .dialog button { all: unset; cursor: pointer; box-sizing: border-box; }
 @media (orientation: portrait) { nav { bottom: 22px; } }
-.circle { position: relative; width: 56px; height: 56px; border-radius: 50%; background: #f4f4f5; color: #222326;
+.circle { position: relative; width: 56px; height: 56px; border-radius: 50%; background: var(--btn-bg); color: var(--btn-color);
   display: grid; place-items: center; transition: background .2s, color .2s, transform .12s; }
 .circle svg { width: 24px; height: 24px; display: block; }
-nav button:active .circle { transform: scale(.94); background: #ebebed; }
-nav button:focus-visible .circle { box-shadow: 0 0 0 2px #2fb36d; }
-nav button.on .circle { background: #e6f6ec; color: #1f9d55; }
-nav button.unknown .circle { color: #a3a5aa; }
-.label { margin-top: 11px; font-size: 12px; line-height: 17px; color: #66686d; font-weight: 500; white-space: nowrap; }
+nav button:active .circle { transform: scale(.94); background: var(--btn-active-bg); }
+nav button:focus-visible .circle { box-shadow: 0 0 0 2px var(--btn-ring); }
+nav button.on .circle { background: var(--btn-on-bg); color: var(--btn-on-color); }
+nav button.unknown .circle { color: var(--btn-unknown-color); }
+.label { margin-top: 11px; font-size: 12px; line-height: 17px; color: var(--text-secondary); font-weight: 500; white-space: nowrap; }
 .circle svg.ring { position: absolute; inset: -3px; width: 62px; height: 62px; animation: spin 1s linear infinite; display: none; }
 nav button.pending .circle svg.ring { display: block; }
 nav button.pending { pointer-events: none; }
 @keyframes spin { to { transform: rotate(360deg); } }
-.mask { position: absolute; inset: 0; z-index: 5; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.32); }
+.mask { position: absolute; inset: 0; z-index: 5; display: none; align-items: center; justify-content: center; background: var(--mask-bg); }
 .mask.show { display: flex; }
-.dialog { width: 280px; border-radius: 16px; background: #fff; padding: 22px 20px 16px; text-align: center; box-shadow: 0 12px 40px rgba(0,0,0,.18); }
-.dialog p { margin: 0 0 20px; font-size: 16px; line-height: 22px; font-weight: 600; color: #111; }
+.dialog { width: 280px; border-radius: 16px; background: var(--dialog-bg); padding: 22px 20px 16px; text-align: center; box-shadow: var(--dialog-shadow); }
+.dialog p { margin: 0 0 20px; font-size: 16px; line-height: 22px; font-weight: 600; color: var(--text-primary); }
 .dialog .acts { display: flex; gap: 10px; }
 .dialog button { flex: 1; width: auto; height: 42px; border-radius: 21px; justify-content: center; font-size: 15px; display: flex; align-items: center; }
-.dialog .cancel { background: #f2f3f5; color: #333; }
-.dialog .ok { background: #111; color: #fff; }
+.dialog .cancel { background: var(--dialog-cancel-bg); color: var(--dialog-cancel-color); }
+.dialog .ok { background: var(--dialog-ok-bg); color: var(--dialog-ok-color); }
 .toast { position: absolute; left: 50%; bottom: 150px; z-index: 6; transform: translateX(-50%); padding: 9px 16px; border-radius: 18px;
-  background: rgba(17,17,17,.82); color: #fff; font-size: 13px; opacity: 0; transition: opacity .2s; pointer-events: none; white-space: nowrap; }
+  background: var(--toast-bg); color: var(--toast-color); font-size: 13px; opacity: 0; transition: opacity .2s; pointer-events: none; white-space: nowrap; }
 .toast.show { opacity: 1; }
-.fallback { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; color: #9a9ca1; font-size: 13px; }
+.fallback { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; color: var(--text-muted); font-size: 13px; }
 .fallback.show { display: flex; }
 ` + CARDS_STYLE;
 
-const RING = `<svg class="ring" viewBox="0 0 62 62" aria-hidden="true"><circle cx="31" cy="31" r="29.5" fill="none" stroke="#1f9d55" stroke-width="2" stroke-linecap="round" stroke-dasharray="46 140"/></svg>`;
+const RING = `<svg class="ring" viewBox="0 0 62 62" aria-hidden="true"><circle cx="31" cy="31" r="29.5" fill="none" stroke="var(--btn-on-color, #1f9d55)" stroke-width="2" stroke-linecap="round" stroke-dasharray="46 140"/></svg>`;
 
 export class LixiangCarCard extends HTMLElement {
   private _hass: Hass | null = null;
@@ -109,6 +252,9 @@ export class LixiangCarCard extends HTMLElement {
   private miniMap: MiniMap | null = null;
   private mapLoading = false;
   private lastPos = "";
+  private dark = false;
+  private mediaQuery: MediaQueryList | null = null;
+  private onMediaChange = (): void => this.applyTheme();
 
   static getStubConfig(): Config { return { type: "custom:lixiang-car-card" }; }
 
@@ -121,6 +267,7 @@ export class LixiangCarCard extends HTMLElement {
 
   set hass(hass: Hass) {
     this._hass = hass;
+    this.applyTheme();
     const slug = this.config?.vehicle?.trim() || detectVehicleSlug(hass.states);
     if (!slug) {
       if (this.slug !== null || !this.car) this.render();
@@ -147,6 +294,9 @@ export class LixiangCarCard extends HTMLElement {
 
   connectedCallback(): void {
     if (!this.shadowRoot) this.build();
+    this.mediaQuery = typeof window.matchMedia === "function" ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+    this.mediaQuery?.addEventListener?.("change", this.onMediaChange);
+    this.applyTheme();
     this.resizeObserver = new ResizeObserver(() => this.fitToHost());
     this.resizeObserver.observe(this);
     // 切换视图回来时复用已加载的场景，只恢复渲染循环
@@ -157,12 +307,24 @@ export class LixiangCarCard extends HTMLElement {
   }
 
   disconnectedCallback(): void {
+    this.mediaQuery?.removeEventListener?.("change", this.onMediaChange);
+    this.mediaQuery = null;
     this.resizeObserver?.disconnect();
     this.resizeObserver = null;
     this.scene?.pause();
     this.closeDialog(-1);
     this.cards?.closeSheet();
     clearInterval(this.statsTimer);
+  }
+
+  private applyTheme(): void {
+    const dark = this._hass?.themes?.darkMode ?? (this.mediaQuery?.matches ?? false);
+    this.dark = dark;
+    if (!this.shadowRoot) return;
+    this.$(".shell").classList.toggle("dark", dark);
+    this.cards?.setDark(dark);
+    this.miniMap?.setDark(dark);
+    this.scene?.setDark(dark);
   }
 
   private $(sel: string): HTMLElement { return this.shadowRoot!.querySelector(sel) as HTMLElement; }
@@ -193,6 +355,7 @@ export class LixiangCarCard extends HTMLElement {
     root.querySelectorAll<HTMLButtonElement>("nav button").forEach((el) => el.addEventListener("click", () => void this.press(el.dataset.key as ButtonKey)));
     this.$(".mask").addEventListener("click", (e) => { if (e.target === e.currentTarget) this.closeDialog(-1); });
     this.$(".mask").addEventListener("keydown", (e) => { if ((e as KeyboardEvent).key === "Escape") this.closeDialog(-1); });
+    this.applyTheme();
     this.render();
   }
 
@@ -209,6 +372,7 @@ export class LixiangCarCard extends HTMLElement {
       const { CarScene } = await import("./car-scene.ts");
       if (generation !== this.sceneGeneration) return;
       scene = new CarScene(this.$("canvas") as HTMLCanvasElement, this.modelUrl(), this.config?.paint_color);
+      scene.setDark(this.dark);
       this.scene = scene;
       if (!this.isConnected) scene.pause();
       this.fitToHost();
@@ -258,6 +422,7 @@ export class LixiangCarCard extends HTMLElement {
     this.extras = x;
     if (this.acPending && x.acOn === this.acPending.want) this.acPending = null;
     this.cards?.update(x, hass.states, !!this.acPending);
+    this.renderStatusLine();
     if (x.monthKm !== this.statsKm) void this.refreshStats(false);
     void this.updateMap(hass, slug);
   }
@@ -322,8 +487,9 @@ export class LixiangCarCard extends HTMLElement {
       const AMap = await loadAMap(key, this.config?.amap_security);
       adoptAMapStyles(this.shadowRoot!);
       this.miniMap ??= new MiniMap(AMap, cards.mapBox, ICONS.carTop);
+      cards.mapBox.classList.toggle("map-invert", !this.config?.amap_security);
       const heading = Number(tracker?.attributes?.["朝向"]);
-      this.miniMap.show(pos.lon, pos.lat, Number.isFinite(heading) ? heading : 90);
+      this.miniMap.show(pos.lon, pos.lat, Number.isFinite(heading) ? heading : 90, this.dark);
       const address = await reverseGeocode(AMap, pos.lon, pos.lat);
       if (address && posKey === this.lastPos) cards.setAddress(address);
     } catch (error) {
@@ -363,7 +529,7 @@ export class LixiangCarCard extends HTMLElement {
     this.$("[data-name]").textContent = car?.name ?? (this.config?.name?.trim() || "理想汽车");
     this.$("[data-ev]").textContent = km(car?.evRange ?? null);
     this.$("[data-fuel]").textContent = km(car?.fuelRange ?? null);
-    this.$("[data-parked]").textContent = !this.slug && this._hass ? "未检测到理想车辆实体" : car?.offline ? "车辆离线" : car?.parked ?? "";
+    this.renderStatusLine();
     for (const b of BUTTONS) {
       const el = this.shadowRoot.querySelector<HTMLButtonElement>(`button[data-key="${b.key}"]`)!;
       const { on, unknown, icon } = this.buttonState(b.key, car);
@@ -378,6 +544,32 @@ export class LixiangCarCard extends HTMLElement {
       this.scene.setState(car, !this.firstState);
       this.firstState = false;
     }
+  }
+
+  private renderStatusLine(): void {
+    if (!this.shadowRoot) return;
+    const el = this.$("[data-parked]");
+    const car = this.car;
+    const text = !this.slug && this._hass ? "未检测到理想车辆实体" : car?.offline ? "车辆离线" : car?.parked ?? "";
+    el.textContent = text;
+    const x = this.extras;
+    if (!this.slug || car?.offline || !x || x.chargePhase === "idle" || !x.chargeLabel) return;
+    const pill = document.createElement("span");
+    pill.className = `charge-pill phase-${x.chargePhase}`;
+    if (x.chargePhase === "charging") {
+      const dot = document.createElement("span");
+      dot.className = "charge-dot";
+      pill.append(dot);
+    }
+    const icon = document.createElement("span");
+    icon.innerHTML = x.chargePhase === "charging"
+      ? ICONS.bolt
+      : x.chargePhase === "cover_open"
+        ? ICONS.portOpen
+        : ICONS.plug;
+    if (icon.firstElementChild) pill.append(icon.firstElementChild);
+    pill.append(document.createTextNode(x.chargeLabel));
+    el.append(pill);
   }
 
   private buttonState(key: ButtonKey, car: CarState | null): { on: boolean; unknown: boolean; icon: string } {

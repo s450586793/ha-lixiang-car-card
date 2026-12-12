@@ -2,7 +2,7 @@
 import {
   ACESFilmicToneMapping, CanvasTexture, DirectionalLight, HemisphereLight, MathUtils, Mesh, MeshBasicMaterial,
   MeshPhysicalMaterial, MeshStandardMaterial, Object3D, PerspectiveCamera, PlaneGeometry, PMREMGenerator, Plane, Quaternion,
-  Scene, SRGBColorSpace, Vector3, WebGLRenderer, type Material,
+  Scene, ShaderMaterial, SRGBColorSpace, Vector3, WebGLRenderer, type Material,
 } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
@@ -55,6 +55,67 @@ function contactShadow(): Mesh {
   return mesh;
 }
 
+/** 充电中车底 3D 点阵汇聚波纹着色器，适配深色/浅色地面。 */
+function chargingFloor(): { mesh: Mesh; material: ShaderMaterial } {
+  const material = new ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    uniforms: {
+      uTime: { value: 0 },
+      uFade: { value: 0 },
+      uDark: { value: 0 },
+    },
+    vertexShader: `
+      varying vec2 vXZ;
+      void main() {
+        vXZ = position.xy;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform float uTime;
+      uniform float uFade;
+      uniform float uDark;
+      varying vec2 vXZ;
+      void main() {
+        if (uFade <= 0.001) discard;
+        vec2 e = vec2(vXZ.x / 4.05, vXZ.y / 2.42);
+        float r = length(e);
+        float outer = 1.0 - smoothstep(0.52, 1.0, r);
+        if (outer <= 0.001) discard;
+
+        vec2 cell = fract(vXZ / 0.16) - 0.5;
+        float dotMask = 1.0 - smoothstep(0.11, 0.31, length(cell));
+
+        float w1 = fract(r * 1.15 + uTime * 0.42);
+        float w2 = fract(r * 1.15 + uTime * 0.42 + 0.5);
+        float p1 = exp(-pow((w1 - 0.5) * 4.2, 2.0));
+        float p2 = exp(-pow((w2 - 0.5) * 4.2, 2.0)) * 0.72;
+        float wave = max(p1, p2);
+
+        float glow = (0.10 + 0.24 * wave) * (1.0 - smoothstep(0.22, 0.94, r));
+        float dotInt = (0.12 + 0.88 * wave) * dotMask;
+
+        vec3 darkDot = mix(vec3(0.10, 0.62, 0.32), vec3(0.42, 0.96, 0.64), wave);
+        vec3 lightDot = mix(vec3(0.08, 0.62, 0.32), vec3(0.12, 0.76, 0.40), wave);
+        vec3 col = mix(lightDot, darkDot, uDark);
+
+        float alphaDots = dotInt * outer * mix(0.68, 0.92, uDark);
+        float alphaGlow = glow * outer * mix(0.22, 0.58, uDark);
+        float alpha = clamp(alphaDots + alphaGlow, 0.0, 1.0) * uFade;
+
+        gl_FragColor = vec4(col, alpha);
+      }
+    `,
+  });
+  const mesh = new Mesh(new PlaneGeometry(8.6, 5.2), material);
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.position.y = 0.001;
+  mesh.renderOrder = -2;
+  mesh.visible = false;
+  return { mesh, material };
+}
+
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
 export class CarScene {
@@ -69,6 +130,12 @@ export class CarScene {
   private dirty = true;
   private paused = false;
   private defaultDistance = 0;
+  private chargingMat: ShaderMaterial;
+  private chargingFloorMesh: Mesh;
+  private charging = false;
+  private chargeFade = 0;
+  private chargeTime = 0;
+  private lastFrameTime = performance.now();
   private onLost = (e: Event) => { e.preventDefault(); this.paused = true; cancelAnimationFrame(this.frame); };
   private onRestored = () => { this.buildEnvironment(); this.dirty = true; this.paused = false; this.loop(); };
 
@@ -91,6 +158,10 @@ export class CarScene {
     const key = new DirectionalLight(0xffffff, 1.6);
     key.position.set(-3, 6, 4);
     this.scene.add(key);
+    const cf = chargingFloor();
+    this.chargingFloorMesh = cf.mesh;
+    this.chargingMat = cf.material;
+    this.scene.add(this.chargingFloorMesh);
     this.scene.add(contactShadow());
     // 默认视角：左前 3/4（车头朝 -X，左侧 = +Z），与 App 车图一致
     this.camera.position.set(-5.6, 2.1, 6.2);
@@ -151,8 +222,21 @@ export class CarScene {
     this.dirty = true;
   }
 
+  setDark(dark: boolean): void {
+    this.chargingMat.uniforms.uDark.value = dark ? 1 : 0;
+    this.dirty = true;
+  }
+
   /** animate=false 时直接定格（首次加载），否则 1.2 s 补间。 */
   setState(car: CarState, animate: boolean): void {
+    if (this.charging !== car.charging) {
+      this.charging = car.charging;
+      if (!animate) {
+        this.chargeFade = car.charging ? 1 : 0;
+        this.chargingMat.uniforms.uFade.value = this.chargeFade;
+        this.chargingFloorMesh.visible = this.chargeFade > 0.001;
+      }
+    }
     const targets: Record<string, number> = { tailgate: car.tailgate ? 1 : 0 };
     for (const k of KEYS) {
       targets[`door_${k}`] = car.doors[k] ? 1 : 0;
@@ -204,6 +288,7 @@ export class CarScene {
   resume(): void {
     if (this.disposed || !this.paused) return;
     this.paused = false;
+    this.lastFrameTime = performance.now();
     // 暂停期间的状态变化直接定格，不补播
     for (const a of this.animated.values()) if (a.t < 1) { a.t = 1; a.value = a.to; this.apply(a); }
     this.dirty = true;
@@ -214,6 +299,8 @@ export class CarScene {
     if (this.disposed || this.paused) return;
     this.frame = requestAnimationFrame(this.loop);
     const now = performance.now();
+    const dt = Math.min(0.05, Math.max(0, (now - this.lastFrameTime) / 1000));
+    this.lastFrameTime = now;
     let moving = false;
     for (const a of this.animated.values()) {
       if (a.t >= 1) continue;
@@ -221,6 +308,16 @@ export class CarScene {
       a.t = Math.min(1, (now - a.start) / 1000 / DURATION);
       a.value = a.from + (a.to - a.from) * ease(a.t);
       this.apply(a);
+      moving = true;
+    }
+    const targetFade = this.charging ? 1 : 0;
+    if (this.charging || this.chargeFade > 0.001) {
+      if (this.chargeFade < targetFade) this.chargeFade = Math.min(1, this.chargeFade + dt * 2.5);
+      else if (this.chargeFade > targetFade) this.chargeFade = Math.max(0, this.chargeFade - dt * 2.5);
+      this.chargeTime += dt;
+      this.chargingMat.uniforms.uTime.value = this.chargeTime;
+      this.chargingMat.uniforms.uFade.value = this.chargeFade;
+      this.chargingFloorMesh.visible = this.chargeFade > 0.001;
       moving = true;
     }
     const damping = this.controls.update();

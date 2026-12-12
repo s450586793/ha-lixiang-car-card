@@ -128,8 +128,8 @@ export function barChart(values: number[], opts: BarChartOpts): string {
 
   const grid = ticks.map((t) => {
     const y = fmt(yOf(t));
-    return `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="#eef0f2" stroke-width="1"/>`
-      + `<text x="${padL - 6}" y="${fmt(yOf(t) + 3.5)}" text-anchor="end" font-size="10" fill="#a4a6ab">${t}</text>`;
+    return `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="var(--chart-detail-grid, #eef0f2)" stroke-width="1"/>`
+      + `<text x="${padL - 6}" y="${fmt(yOf(t) + 3.5)}" text-anchor="end" font-size="10" fill="var(--chart-label, #a4a6ab)">${t}</text>`;
   }).join("");
 
   const n = Math.max(1, values.length);
@@ -140,7 +140,7 @@ export function barChart(values: number[], opts: BarChartOpts): string {
   const bars = values.map((v, i) => {
     const cx = padL + (i + 0.5) * step;
     if (v <= 0) {
-      return `<circle cx="${fmt(cx)}" cy="${fmt(padT + plotH - 1)}" r="1.2" fill="#d0d2d6"/>`;
+      return `<circle cx="${fmt(cx)}" cy="${fmt(padT + plotH - 1)}" r="1.2" fill="var(--chart-detail-zero, #d0d2d6)"/>`;
     }
     const h = Math.max(3, (v / topVal) * plotH);
     const x = cx - barW / 2;
@@ -157,7 +157,7 @@ export function barChart(values: number[], opts: BarChartOpts): string {
   const xLabels = labels.map((lb, i) => {
     if (i % stride !== 0 && i !== n - 1) return "";
     const cx = padL + (i + 0.5) * step;
-    return `<text x="${fmt(cx)}" y="${H - 6}" text-anchor="middle" font-size="10" fill="#a4a6ab">${esc(lb)}</text>`;
+    return `<text x="${fmt(cx)}" y="${H - 6}" text-anchor="middle" font-size="10" fill="var(--chart-label, #a4a6ab)">${esc(lb)}</text>`;
   }).join("");
 
   return `<svg class="svg-bar" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet">${grid}${bars}${xLabels}</svg>`;
@@ -178,7 +178,7 @@ export function lineChart(points: Point[], opts: LineChartOpts): string {
   const { width: W, height: H, unit, start, end, color, decimals = 0 } = opts;
   const valid = downsample(points, 140);
   if (valid.length === 0) {
-    return `<svg class="svg-line" viewBox="0 0 ${W} ${H}"><text x="${W / 2}" y="${H / 2}" text-anchor="middle" font-size="13" fill="#9b9da2">暂无数据</text></svg>`;
+    return `<svg class="svg-line" viewBox="0 0 ${W} ${H}"><text x="${W / 2}" y="${H / 2}" text-anchor="middle" font-size="13" fill="var(--text-sub, #9b9da2)">暂无数据</text></svg>`;
   }
   const padL = 36, padR = 16, padT = 18, padB = 24;
   const plotW = Math.max(40, W - padL - padR);
@@ -206,8 +206,8 @@ export function lineChart(points: Point[], opts: LineChartOpts): string {
   const gradId = `lg-${color.replace(/[^a-z0-9]/gi, "")}`;
   const grid = ticks.map((t) => {
     const y = fmt(yOf(t));
-    return `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="#eef0f2" stroke-width="1"/>`
-      + `<text x="${padL - 6}" y="${fmt(yOf(t) + 3.5)}" text-anchor="end" font-size="10" fill="#a4a6ab">${t}</text>`;
+    return `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="var(--chart-detail-grid, #eef0f2)" stroke-width="1"/>`
+      + `<text x="${padL - 6}" y="${fmt(yOf(t) + 3.5)}" text-anchor="end" font-size="10" fill="var(--chart-label, #a4a6ab)">${t}</text>`;
   }).join("");
 
   // X 轴时间刻度（4 个）
@@ -215,7 +215,7 @@ export function lineChart(points: Point[], opts: LineChartOpts): string {
     const d = new Date(start + spanT * r);
     const label = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
     const anchor = r === 0 ? "start" : r === 1 ? "end" : "middle";
-    return `<text x="${fmt(padL + plotW * r)}" y="${H - 6}" text-anchor="${anchor}" font-size="10" fill="#a4a6ab">${label}</text>`;
+    return `<text x="${fmt(padL + plotW * r)}" y="${H - 6}" text-anchor="${anchor}" font-size="10" fill="var(--chart-label, #a4a6ab)">${label}</text>`;
   }).join("");
 
   const lastVal = valid[valid.length - 1].v!;
@@ -228,7 +228,7 @@ export function lineChart(points: Point[], opts: LineChartOpts): string {
     ${grid}${timeTicks}
     <path class="area" d="${areaD}" fill="url(#${gradId})"/>
     <path class="line" d="${lineD}" fill="none" stroke="${esc(color)}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-    <circle class="last" cx="${fmt(last[0])}" cy="${fmt(last[1])}" r="4" fill="#fff" stroke="${esc(color)}" stroke-width="2.2"/>
+    <circle class="last" cx="${fmt(last[0])}" cy="${fmt(last[1])}" r="4" fill="var(--detail-card-bg, #fff)" stroke="${esc(color)}" stroke-width="2.2"/>
     <text class="last-val" x="${fmt(lx)}" y="${fmt(ly)}" text-anchor="end" font-size="11" font-weight="600" fill="${esc(color)}">${esc(lastText)}</text>
   </svg>`;
 }

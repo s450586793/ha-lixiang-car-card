@@ -10,7 +10,11 @@ export interface ExtraEntities {
   scheduleStart: string;
   scheduleEnd: string;
   chargeStatus: string;
+  chargeDone: string;
   chargePower: string;
+  chargePortCover: string;
+  acGun: string;
+  dcGun: string;
   sentry: string;
   monthKm: string;
   tracker: string;
@@ -26,18 +30,26 @@ export function extraEntities(slug: string): ExtraEntities {
     scheduleStart: `time.${slug}_chong_dian_kai_shi_shi_jian`,
     scheduleEnd: `time.${slug}_chong_dian_jie_shu_shi_jian`,
     chargeStatus: `sensor.${slug}_chong_dian_zhuang_tai`,
+    chargeDone: `sensor.${slug}_chong_dian_wan_cheng_zhuang_tai`,
     chargePower: `sensor.${slug}_chong_dian_gong_lu`,
+    chargePortCover: `binary_sensor.${slug}_chong_dian_kou_gai`,
+    acGun: `binary_sensor.${slug}_jiao_liu_chong_dian_qiang`,
+    dcGun: `binary_sensor.${slug}_zhi_liu_chong_dian_qiang`,
     sentry: `switch.${slug}_shao_bing_mo_shi`,
     monthKm: `sensor.${slug}_ben_yue_li_cheng`,
     tracker: `device_tracker.${slug}_che_liang_wei_zhi`,
   };
 }
 
+export type ChargePhase = "charging" | "plugged_done" | "plugged_wait" | "plugged_idle" | "cover_open" | "idle";
+
 export interface Extras {
   cabinTemp: number | null;
   targetTemp: number | null;
   acOn: boolean | null;
   battery: number | null;
+  chargePhase: ChargePhase;
+  chargeLabel: string;
   chargeLine: string;
   sentry: boolean | null;
   monthKm: number | null;
@@ -57,14 +69,43 @@ const num = (s: HassStates, id: string): number | null => {
 };
 const hhmm = (v: string | null) => (v ? v.slice(0, 5) : null);
 
+function deriveChargeDisplay(s: HassStates, slug: string): { chargePhase: ChargePhase; chargeLabel: string; chargeLine: string } {
+  const E = extraEntities(slug);
+  const start = hhmm(raw(s, E.scheduleStart)), end = hhmm(raw(s, E.scheduleEnd));
+  const status = raw(s, E.chargeStatus);
+  const done = raw(s, E.chargeDone);
+  const power = num(s, E.chargePower);
+  const powerSuffix = power && power > 0 ? ` · ${power} kW` : "";
+  const plugged = raw(s, E.acGun) === "on" || raw(s, E.dcGun) === "on";
+  const coverOpen = raw(s, E.chargePortCover) === "on";
+  const scheduled = raw(s, E.scheduleOn) === "on";
+
+  if (status === "充电中") {
+    const label = `充电中${powerSuffix}`;
+    return { chargePhase: "charging", chargeLabel: label, chargeLine: label };
+  }
+  if (plugged) {
+    if (status === "充电完成" || done === "已完成") {
+      return { chargePhase: "plugged_done", chargeLabel: "已插枪 · 已充满", chargeLine: "已插枪 · 已充满" };
+    }
+    if (status === "预约充电" || scheduled) {
+      const cardLine = start ? `已插枪 · ${start}充` : "已插枪 · 待充";
+      return { chargePhase: "plugged_wait", chargeLabel: "已插枪 · 待充", chargeLine: cardLine };
+    }
+    return { chargePhase: "plugged_idle", chargeLabel: "已插枪 · 未充电", chargeLine: "已插枪 · 未充电" };
+  }
+  if (coverOpen) {
+    return { chargePhase: "cover_open", chargeLabel: "充电盖已开", chargeLine: "盖子已开 · 未插枪" };
+  }
+  const chargeLine = scheduled && start && end ? `${start} 至 ${end}`
+    : status ? `${status}${powerSuffix}` : "—";
+  return { chargePhase: "idle", chargeLabel: "", chargeLine };
+}
+
 export function deriveExtras(s: HassStates, slug: string): Extras {
   const E = extraEntities(slug);
   const climate = raw(s, E.climate);
-  const start = hhmm(raw(s, E.scheduleStart)), end = hhmm(raw(s, E.scheduleEnd));
-  const status = raw(s, E.chargeStatus);
-  const power = num(s, E.chargePower);
-  const chargeLine = raw(s, E.scheduleOn) === "on" && start && end ? `${start} 至 ${end}`
-    : status ? `${status}${power && power > 0 ? ` · ${power} kW` : ""}` : "—";
+  const { chargePhase, chargeLabel, chargeLine } = deriveChargeDisplay(s, slug);
   const t = s[E.tracker];
   const lat = Number(t?.attributes?.latitude), lon = Number(t?.attributes?.longitude);
   const sentry = raw(s, E.sentry);
@@ -73,6 +114,8 @@ export function deriveExtras(s: HassStates, slug: string): Extras {
     targetTemp: num(s, E.targetTemp),
     acOn: climate === null ? null : climate !== "off",
     battery: num(s, E.battery),
+    chargePhase,
+    chargeLabel,
     chargeLine,
     sentry: sentry === null ? null : sentry === "on",
     monthKm: num(s, E.monthKm),

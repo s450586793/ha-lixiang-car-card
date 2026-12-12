@@ -42,7 +42,35 @@ test("derives card values like the app", () => {
 test("charge line falls back to the charging status when no schedule", () => {
   const x = deriveExtras(states({ [E.scheduleOn]: "off", [E.chargeStatus]: "充电中", [E.chargePower]: "6.6" }), SLUG);
   assert.equal(x.chargeLine, "充电中 · 6.6 kW");
+  assert.equal(x.chargePhase, "charging");
   assert.equal(deriveExtras(states({}), SLUG).chargeLine, "—");
+  assert.equal(deriveExtras(states({}), SLUG).chargePhase, "idle");
+});
+
+test("derives charge port cover, plug-in wait/done/idle, and charging phases", () => {
+  const cover = deriveExtras(states({ [E.chargePortCover]: "on", [E.acGun]: "off", [E.dcGun]: "off", [E.scheduleOn]: "on", [E.scheduleStart]: "23:00:00" }), SLUG);
+  assert.equal(cover.chargePhase, "cover_open");
+  assert.equal(cover.chargeLabel, "充电盖已开");
+  assert.equal(cover.chargeLine, "盖子已开 · 未插枪");
+
+  const wait = deriveExtras(states({ [E.chargePortCover]: "on", [E.acGun]: "on", [E.chargeStatus]: "预约充电", [E.scheduleOn]: "on", [E.scheduleStart]: "23:00:00" }), SLUG);
+  assert.equal(wait.chargePhase, "plugged_wait");
+  assert.equal(wait.chargeLabel, "已插枪 · 待充");
+  assert.equal(wait.chargeLine, "已插枪 · 23:00充");
+
+  const done = deriveExtras(states({ [E.dcGun]: "on", [E.chargeStatus]: "充电完成", [E.chargeDone]: "已完成" }), SLUG);
+  assert.equal(done.chargePhase, "plugged_done");
+  assert.equal(done.chargeLabel, "已插枪 · 已充满");
+  assert.equal(done.chargeLine, "已插枪 · 已充满");
+
+  const idlePlug = deriveExtras(states({ [E.acGun]: "on", [E.chargeStatus]: "未充电", [E.scheduleOn]: "off" }), SLUG);
+  assert.equal(idlePlug.chargePhase, "plugged_idle");
+  assert.equal(idlePlug.chargeLabel, "已插枪 · 未充电");
+
+  const charging = deriveExtras(states({ [E.acGun]: "on", [E.chargeStatus]: "充电中", [E.chargePower]: "6.5", [E.scheduleOn]: "on", [E.scheduleStart]: "23:00:00", [E.scheduleEnd]: "07:00:00" }), SLUG);
+  assert.equal(charging.chargePhase, "charging");
+  assert.equal(charging.chargeLabel, "充电中 · 6.5 kW");
+  assert.equal(charging.chargeLine, "充电中 · 6.5 kW");
 });
 
 test("missing or unavailable values are null, never NaN", () => {

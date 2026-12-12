@@ -19,6 +19,7 @@ export interface CarEntities {
   fuelRange: string;
   drive: string;
   online: string;
+  chargeStatus: string;
 }
 
 /** 根据车辆实体前缀生成 ha-lixiang 实体映射；fl = 主驾（左前），fr = 副驾，rl = 左后，rr = 右后。 */
@@ -48,6 +49,7 @@ export function carEntities(slug: string): CarEntities {
     fuelRange: `sensor.${slug}_ran_you_xu_hang_wltc`,
     drive: `sensor.${slug}_xing_shi_zhuang_tai`,
     online: `sensor.${slug}_zai_xian_zhuang_tai`,
+    chargeStatus: `sensor.${slug}_chong_dian_zhuang_tai`,
   };
 }
 
@@ -94,6 +96,8 @@ export interface CarState {
   anyWindowOpen: boolean | null;
   /** 明确报告离线时为 true */
   offline: boolean;
+  /** 正在充电时为 true */
+  charging: boolean;
 }
 
 export interface PlannedAction {
@@ -159,6 +163,7 @@ export function deriveCar(states: HassStates, slug: string, nameOverride?: strin
     windows,
     anyWindowOpen,
     offline: raw(states, E.online) === "离线",
+    charging: raw(states, E.chargeStatus) === "充电中",
   };
 }
 
@@ -198,7 +203,7 @@ export function watchedEntities(slug: string): string[] {
   const E = carEntities(slug);
   return [
     E.lock, E.windowsCover, E.tailgateCover, E.tailgateDoor, E.battery,
-    E.evRange, E.fuelRange, E.drive, E.online,
+    E.evRange, E.fuelRange, E.drive, E.online, E.chargeStatus,
     ...Object.values(E.doors), ...Object.values(E.windows),
   ];
 }
