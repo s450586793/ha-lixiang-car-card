@@ -4,6 +4,16 @@
 
 > 本卡片为**纯前端展示与控制界面**，车辆数据与控车指令由第三方集成 [ha-lixiang](https://github.com/C3H3-AI/ha-lixiang) 提供。
 
+## 效果预览
+
+| 桌面端总览 | 车门 / 尾门 / 车窗动画 |
+|---|---|
+| ![桌面端总览](images/desktop.png) | ![车门尾门车窗动画](images/doors-open.png) |
+
+| 手机端竖屏 | 本月里程柱状图详情 |
+|---|---|
+| ![手机端竖屏](images/mobile.png) | ![本月里程详情](images/detail-mileage.png) |
+
 ## 功能特性
 
 - **3D 实时动画**：
