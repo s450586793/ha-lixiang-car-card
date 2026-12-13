@@ -1,8 +1,9 @@
 // 3D 理想车辆场景：加载按部件拆分的 GLB，按车辆状态驱动车门、尾门、车窗动画。
 import {
-  ACESFilmicToneMapping, CanvasTexture, DirectionalLight, HemisphereLight, MathUtils, Mesh, MeshBasicMaterial,
-  MeshPhysicalMaterial, MeshStandardMaterial, Object3D, PerspectiveCamera, PlaneGeometry, PMREMGenerator, Plane, Quaternion,
-  Scene, ShaderMaterial, SRGBColorSpace, Vector3, WebGLRenderer, type Material,
+  ACESFilmicToneMapping, BoxGeometry, CanvasTexture, CatmullRomCurve3, CylinderGeometry, DirectionalLight,
+  Group, HemisphereLight, MathUtils, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, Object3D,
+  PerspectiveCamera, PlaneGeometry, PMREMGenerator, Plane, Quaternion, RingGeometry, Scene, ShaderMaterial,
+  SRGBColorSpace, TubeGeometry, Vector3, WebGLRenderer, type Material,
 } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
@@ -116,6 +117,179 @@ function chargingFloor(): { mesh: Mesh; material: ShaderMaterial } {
   return { mesh, material };
 }
 
+interface ChargingGear {
+  portGroup: Group;
+  chargerGroup: Group;
+  portRingMat: MeshBasicMaterial;
+  ledMat: MeshStandardMaterial;
+  cableMat: ShaderMaterial;
+}
+
+/**
+ * 右后侧充电口盖、充电枪、悬垂线缆与家充桩立柱模型。
+ * 坐标基于 lixiang-l8.glb 右后翼子板实测表面（x=1.80, y=1.07, z=-0.955）。
+ */
+function buildChargingGear(paintColor: number): ChargingGear {
+  const portPos = new Vector3(1.80, 1.07, -0.955);
+  const paintMat = materialFor("paint", paintColor) as Material;
+  const darkMetalMat = new MeshStandardMaterial({ color: 0x1b1d21, metalness: 0.45, roughness: 0.4 });
+  const pillarMat = new MeshStandardMaterial({ color: 0x262930, metalness: 0.65, roughness: 0.34 });
+  const silverTrimMat = new MeshStandardMaterial({ color: 0x9ea3ad, metalness: 0.85, roughness: 0.25 });
+  const glassFrontMat = new MeshPhysicalMaterial({ color: 0x0a0c0f, metalness: 0.2, roughness: 0.1, clearcoat: 1, clearcoatRoughness: 0.05 });
+  const portRingMat = new MeshBasicMaterial({ color: 0x38bdf8 });
+  const ledMat = new MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x38bdf8, emissiveIntensity: 1.2, roughness: 0.2 });
+
+  // 1) 右后充电口盖与插座
+  const portGroup = new Group();
+  portGroup.position.copy(portPos);
+  portGroup.rotation.x = MathUtils.degToRad(14);
+  portGroup.visible = false;
+
+  const socket = new Mesh(new CylinderGeometry(0.054, 0.054, 0.022, 24), darkMetalMat);
+  socket.rotation.x = Math.PI / 2;
+  socket.position.z = 0.002;
+  portGroup.add(socket);
+
+  const portRing = new Mesh(new RingGeometry(0.041, 0.049, 24), portRingMat);
+  portRing.rotation.y = Math.PI;
+  portRing.position.z = -0.01;
+  portGroup.add(portRing);
+
+  const flapPivot = new Group();
+  flapPivot.position.set(0.072, 0, -0.008);
+  flapPivot.rotation.y = MathUtils.degToRad(-74);
+  const flap = new Mesh(new BoxGeometry(0.142, 0.112, 0.012), paintMat);
+  flap.position.set(-0.071, 0, 0);
+  flapPivot.add(flap);
+  portGroup.add(flapPivot);
+
+  // 2) 充电桩 + 线缆 + 充电枪
+  const chargerGroup = new Group();
+  chargerGroup.visible = false;
+
+  // 充电枪（插在右后充电口内，略微向后下方倾斜）
+  const gunGroup = new Group();
+  gunGroup.position.copy(portPos);
+  gunGroup.rotation.x = MathUtils.degToRad(14);
+  const nozzle = new Mesh(new CylinderGeometry(0.027, 0.031, 0.095, 20), darkMetalMat);
+  nozzle.rotation.x = Math.PI / 2;
+  nozzle.position.z = -0.048;
+  gunGroup.add(nozzle);
+
+  const collar = new Mesh(new CylinderGeometry(0.034, 0.034, 0.024, 20), silverTrimMat);
+  collar.rotation.x = Math.PI / 2;
+  collar.position.z = -0.096;
+  gunGroup.add(collar);
+
+  const handle = new Mesh(new BoxGeometry(0.052, 0.078, 0.115), darkMetalMat);
+  handle.position.set(0.028, -0.022, -0.148);
+  handle.rotation.set(MathUtils.degToRad(26), MathUtils.degToRad(-24), 0);
+  gunGroup.add(handle);
+
+  const gunLed = new Mesh(new BoxGeometry(0.012, 0.012, 0.046), ledMat);
+  gunLed.position.set(0.028, 0.018, -0.145);
+  gunLed.rotation.set(MathUtils.degToRad(26), MathUtils.degToRad(-24), 0);
+  gunGroup.add(gunLed);
+  chargerGroup.add(gunGroup);
+
+  // 充电桩立柱（位于车右后方地面，正面玻璃面板与状态灯带朝向右后方视角）
+  const pilePos = new Vector3(2.38, 0, -1.78);
+  const pile = new Group();
+  pile.position.copy(pilePos);
+  pile.rotation.y = MathUtils.degToRad(-148);
+
+  // 桩底柔和地面阴影
+  const sc = document.createElement("canvas");
+  sc.width = 128; sc.height = 128;
+  const sg = sc.getContext("2d")!;
+  const grad = sg.createRadialGradient(64, 64, 4, 64, 64, 62);
+  grad.addColorStop(0, "rgba(0,0,0,0.42)");
+  grad.addColorStop(0.55, "rgba(0,0,0,0.16)");
+  grad.addColorStop(1, "rgba(0,0,0,0)");
+  sg.fillStyle = grad;
+  sg.fillRect(0, 0, 128, 128);
+  const pileShadow = new Mesh(new PlaneGeometry(0.74, 0.62), new MeshBasicMaterial({ map: new CanvasTexture(sc), transparent: true, depthWrite: false }));
+  pileShadow.rotation.x = -Math.PI / 2;
+  pileShadow.position.y = 0.002;
+  pileShadow.renderOrder = -1;
+  pile.add(pileShadow);
+
+  const basePlate = new Mesh(new BoxGeometry(0.28, 0.026, 0.22), darkMetalMat);
+  basePlate.position.y = 0.013;
+  pile.add(basePlate);
+
+  const post = new Mesh(new BoxGeometry(0.11, 1.18, 0.072), pillarMat);
+  post.position.y = 0.60;
+  pile.add(post);
+
+  const headTrim = new Mesh(new BoxGeometry(0.244, 0.396, 0.094), silverTrimMat);
+  headTrim.position.set(0, 1.06, 0.008);
+  pile.add(headTrim);
+
+  const headBody = new Mesh(new BoxGeometry(0.232, 0.382, 0.098), darkMetalMat);
+  headBody.position.set(0, 1.06, 0.012);
+  pile.add(headBody);
+
+  const frontGlass = new Mesh(new BoxGeometry(0.212, 0.354, 0.014), glassFrontMat);
+  frontGlass.position.set(0, 1.06, 0.058);
+  pile.add(frontGlass);
+
+  const frontLed = new Mesh(new BoxGeometry(0.028, 0.24, 0.01), ledMat);
+  frontLed.position.set(0, 1.06, 0.066);
+  pile.add(frontLed);
+
+  const topLed = new Mesh(new BoxGeometry(0.18, 0.014, 0.014), ledMat);
+  topLed.position.set(0, 1.258, 0.012);
+  pile.add(topLed);
+
+  const gland = new Mesh(new CylinderGeometry(0.024, 0.024, 0.04, 16), silverTrimMat);
+  gland.position.set(0, 0.85, 0);
+  pile.add(gland);
+  chargerGroup.add(pile);
+
+  // 悬垂充电线缆（从枪尾弧线垂落再上扬接入充电桩底部接口，充电中带流动绿光脉冲）
+  const cableCurve = new CatmullRomCurve3([
+    new Vector3(1.87, 1.00, -1.14),
+    new Vector3(2.00, 0.56, -1.31),
+    new Vector3(2.15, 0.16, -1.49),
+    new Vector3(2.29, 0.22, -1.65),
+    new Vector3(2.38, 0.85, -1.78),
+  ]);
+  const cableMat = new ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0 },
+      uCharging: { value: 0 },
+    },
+    vertexShader: `
+      varying vec2 vUv;
+      varying vec3 vNormalDir;
+      void main() {
+        vUv = uv;
+        vNormalDir = normalize(normalMatrix * normal);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform float uTime;
+      uniform float uCharging;
+      varying vec2 vUv;
+      varying vec3 vNormalDir;
+      void main() {
+        float shade = 0.55 + 0.45 * max(0.0, vNormalDir.y * 0.7 + vNormalDir.z * 0.5 + 0.3);
+        vec3 base = vec3(0.08, 0.09, 0.105) * shade;
+        float flow = fract(vUv.x * 2.4 + uTime * 0.78);
+        float pulse = exp(-pow((flow - 0.5) * 5.2, 2.0)) * uCharging;
+        vec3 col = mix(base, vec3(0.24, 0.92, 0.54), pulse * 0.88);
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `,
+  });
+  const cable = new Mesh(new TubeGeometry(cableCurve, 52, 0.017, 12, false), cableMat);
+  chargerGroup.add(cable);
+
+  return { portGroup, chargerGroup, portRingMat, ledMat, cableMat };
+}
+
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
 export class CarScene {
@@ -132,6 +306,7 @@ export class CarScene {
   private defaultDistance = 0;
   private chargingMat: ShaderMaterial;
   private chargingFloorMesh: Mesh;
+  private gear: ChargingGear;
   private charging = false;
   private chargeFade = 0;
   private chargeTime = 0;
@@ -163,6 +338,9 @@ export class CarScene {
     this.chargingMat = cf.material;
     this.scene.add(this.chargingFloorMesh);
     this.scene.add(contactShadow());
+    this.gear = buildChargingGear(this.paintColor);
+    this.scene.add(this.gear.portGroup);
+    this.scene.add(this.gear.chargerGroup);
     // 默认视角：左前 3/4（车头朝 -X，左侧 = +Z），与 App 车图一致
     this.camera.position.set(-5.6, 2.1, 6.2);
     this.controls = new OrbitControls(this.camera, canvas);
@@ -229,6 +407,14 @@ export class CarScene {
 
   /** animate=false 时直接定格（首次加载），否则 1.2 s 补间。 */
   setState(car: CarState, animate: boolean): void {
+    this.gear.portGroup.visible = car.chargePortOpen;
+    this.gear.chargerGroup.visible = car.plugged;
+    const accent = car.charging ? 0x2dd46f : car.chargeDone ? 0x22c55e : car.plugged ? 0x38bdf8 : 0xf59e0b;
+    this.gear.portRingMat.color.setHex(accent);
+    this.gear.ledMat.color.setHex(accent);
+    this.gear.ledMat.emissive.setHex(accent);
+    this.gear.ledMat.emissiveIntensity = car.charging ? 1.5 : 1.1;
+    this.gear.cableMat.uniforms.uCharging.value = car.charging ? 1 : 0;
     if (this.charging !== car.charging) {
       this.charging = car.charging;
       if (!animate) {
@@ -318,6 +504,8 @@ export class CarScene {
       this.chargingMat.uniforms.uTime.value = this.chargeTime;
       this.chargingMat.uniforms.uFade.value = this.chargeFade;
       this.chargingFloorMesh.visible = this.chargeFade > 0.001;
+      this.gear.cableMat.uniforms.uTime.value = this.chargeTime;
+      this.gear.ledMat.emissiveIntensity = 1.0 + 0.55 * (0.5 + 0.5 * Math.sin(this.chargeTime * 3.2));
       moving = true;
     }
     const damping = this.controls.update();

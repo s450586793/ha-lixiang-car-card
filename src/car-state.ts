@@ -20,6 +20,10 @@ export interface CarEntities {
   drive: string;
   online: string;
   chargeStatus: string;
+  chargeDone: string;
+  chargePortCover: string;
+  acGun: string;
+  dcGun: string;
 }
 
 /** 根据车辆实体前缀生成 ha-lixiang 实体映射；fl = 主驾（左前），fr = 副驾，rl = 左后，rr = 右后。 */
@@ -50,6 +54,10 @@ export function carEntities(slug: string): CarEntities {
     drive: `sensor.${slug}_xing_shi_zhuang_tai`,
     online: `sensor.${slug}_zai_xian_zhuang_tai`,
     chargeStatus: `sensor.${slug}_chong_dian_zhuang_tai`,
+    chargeDone: `sensor.${slug}_chong_dian_wan_cheng_zhuang_tai`,
+    chargePortCover: `binary_sensor.${slug}_chong_dian_kou_gai`,
+    acGun: `binary_sensor.${slug}_jiao_liu_chong_dian_qiang`,
+    dcGun: `binary_sensor.${slug}_zhi_liu_chong_dian_qiang`,
   };
 }
 
@@ -98,6 +106,12 @@ export interface CarState {
   offline: boolean;
   /** 正在充电时为 true */
   charging: boolean;
+  /** 已插充电枪（交流或直流）时为 true */
+  plugged: boolean;
+  /** 充电口盖打开或已插枪时为 true */
+  chargePortOpen: boolean;
+  /** 已插枪且已充满时为 true */
+  chargeDone: boolean;
 }
 
 export interface PlannedAction {
@@ -150,6 +164,11 @@ export function deriveCar(states: HassStates, slug: string, nameOverride?: strin
   const tailgate = tailDoor === "on" || tailCover === "open" ? true
     : tailDoor === "off" || (tailDoor === null && tailCover === "closed") ? false : null;
   const drive = raw(states, E.drive);
+  const chargeStatus = raw(states, E.chargeStatus);
+  const charging = chargeStatus === "充电中";
+  const plugged = charging || raw(states, E.acGun) === "on" || raw(states, E.dcGun) === "on";
+  const chargePortOpen = plugged || raw(states, E.chargePortCover) === "on";
+  const chargeDone = plugged && !charging && (chargeStatus === "充电完成" || raw(states, E.chargeDone) === "已完成");
   return {
     name: resolveCarName(states, slug, nameOverride),
     battery: num(states, E.battery),
@@ -163,7 +182,10 @@ export function deriveCar(states: HassStates, slug: string, nameOverride?: strin
     windows,
     anyWindowOpen,
     offline: raw(states, E.online) === "离线",
-    charging: raw(states, E.chargeStatus) === "充电中",
+    charging,
+    plugged,
+    chargePortOpen,
+    chargeDone,
   };
 }
 
@@ -204,6 +226,7 @@ export function watchedEntities(slug: string): string[] {
   return [
     E.lock, E.windowsCover, E.tailgateCover, E.tailgateDoor, E.battery,
     E.evRange, E.fuelRange, E.drive, E.online, E.chargeStatus,
+    E.chargeDone, E.chargePortCover, E.acGun, E.dcGun,
     ...Object.values(E.doors), ...Object.values(E.windows),
   ];
 }

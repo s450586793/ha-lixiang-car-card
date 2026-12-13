@@ -45,7 +45,14 @@ test("derives header values", () => {
   assert.equal(c.anyWindowOpen, false);
   assert.equal(c.offline, false);
   assert.equal(c.charging, false);
+  assert.equal(c.plugged, false);
+  assert.equal(c.chargePortOpen, false);
+  assert.equal(c.chargeDone, false);
+  assert.equal(car({ [E.chargePortCover]: "on" }).chargePortOpen, true);
+  assert.equal(car({ [E.acGun]: "on" }).plugged, true);
+  assert.equal(car({ [E.dcGun]: "on", [E.chargeDone]: "已完成" }).chargeDone, true);
   assert.equal(car({ [E.chargeStatus]: "充电中" }).charging, true);
+  assert.equal(car({ [E.chargeStatus]: "充电中" }).plugged, true);
 });
 
 test("unknown, unavailable and transitional states map to null", () => {
