@@ -291,6 +291,9 @@ function buildChargingGear(paintColor: number): ChargingGear {
 }
 
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+const DEFAULT_TARGET = new Vector3(0.05, 0.78, 0);
+const DEFAULT_DIR = new Vector3(-5.6, 2.1, 6.2).sub(DEFAULT_TARGET).normalize();
+const PLUGGED_DIR = new Vector3(-4.8, 2.2, -6.7).sub(DEFAULT_TARGET).normalize();
 
 export class CarScene {
   readonly ready: Promise<void>;
@@ -308,6 +311,8 @@ export class CarScene {
   private chargingFloorMesh: Mesh;
   private gear: ChargingGear;
   private charging = false;
+  private wasPlugged: boolean | null = null;
+  private camTween: { fromDir: Vector3; q: Quaternion; t: number; start: number } | null = null;
   private chargeFade = 0;
   private chargeTime = 0;
   private lastFrameTime = performance.now();
@@ -352,6 +357,7 @@ export class CarScene {
     this.controls.maxDistance = 12;
     this.controls.minPolarAngle = MathUtils.degToRad(48);
     this.controls.maxPolarAngle = MathUtils.degToRad(86);
+    this.controls.addEventListener("start", () => { this.camTween = null; });
     this.controls.addEventListener("change", () => { this.dirty = true; });
     this.controls.update();
     this.ready = new Promise((resolve, reject) => {
@@ -405,8 +411,27 @@ export class CarScene {
     this.dirty = true;
   }
 
+  private setCameraDirection(dir: Vector3): void {
+    const dist = this.camera.position.distanceTo(this.controls.target) || this.defaultDistance || 8.6;
+    this.camera.position.copy(this.controls.target).addScaledVector(dir, dist);
+    this.controls.update();
+    this.dirty = true;
+  }
+
   /** animate=false 时直接定格（首次加载），否则 1.2 s 补间。 */
   setState(car: CarState, animate: boolean): void {
+    if (this.wasPlugged !== car.plugged) {
+      this.wasPlugged = car.plugged;
+      const toDir = car.plugged ? PLUGGED_DIR : DEFAULT_DIR;
+      if (!animate) {
+        this.camTween = null;
+        this.setCameraDirection(toDir);
+      } else {
+        const fromDir = this.camera.position.clone().sub(this.controls.target).normalize();
+        const q = new Quaternion().setFromUnitVectors(fromDir, toDir);
+        this.camTween = { fromDir, q, t: 0, start: performance.now() };
+      }
+    }
     this.gear.portGroup.visible = car.chargePortOpen;
     this.gear.chargerGroup.visible = car.plugged;
     const accent = car.charging ? 0x2dd46f : car.chargeDone ? 0x22c55e : car.plugged ? 0x38bdf8 : 0xf59e0b;
@@ -494,6 +519,15 @@ export class CarScene {
       a.t = Math.min(1, (now - a.start) / 1000 / DURATION);
       a.value = a.from + (a.to - a.from) * ease(a.t);
       this.apply(a);
+      moving = true;
+    }
+    if (this.camTween) {
+      const ct = this.camTween;
+      ct.t = Math.min(1, (now - ct.start) / 1000 / DURATION);
+      const q = new Quaternion().slerpQuaternions(new Quaternion(), ct.q, ease(ct.t));
+      const dir = ct.fromDir.clone().applyQuaternion(q).normalize();
+      this.setCameraDirection(dir);
+      if (ct.t >= 1) this.camTween = null;
       moving = true;
     }
     const targetFade = this.charging ? 1 : 0;
